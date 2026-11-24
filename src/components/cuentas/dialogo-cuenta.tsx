@@ -183,7 +183,7 @@ export function DialogoCuenta({ abierto, onOpenChange, cuenta }: Props) {
                 <p className="pt-0.5 text-xs text-muted-foreground">
                   {esFondeada
                     ? "Esta cuenta ya aprobó su prueba. Los límites de pérdida de la prueba siguen vigentes."
-                    : "Todo se mide como un % del capital inicial. Al cumplir el objetivo de cada fase se pasa a la siguiente; al aprobar la última, la cuenta pasa a ser fondeada. Si sobrepasas un límite de pérdida, la prueba se da por perdida."}
+                    : "Todo se mide como un % del capital inicial. Al llegar al objetivo de una fase te aparece la opción de continuar a la siguiente; al confirmar la última, la cuenta pasa a ser fondeada. Si sobrepasas un límite de pérdida, la prueba se da por perdida."}
                 </p>
               </div>
 
