@@ -7,9 +7,9 @@ import { obtenerZona } from "@/lib/zona-servidor";
 /**
  * Pone al día las pruebas de fondeo en curso.
  *
- * Si una prueba ya cumplió todos sus objetivos, la cuenta pasa a ser "fondeada". Si
- * sobrepasó un límite de pérdida, queda como "fallida". Solo se escribe cuando hay un
- * resultado nuevo, así que llamarla de más no cuesta nada: sin pruebas en curso no
+ * Si una prueba sobrepasó un límite de pérdida, queda como "fallida". Pasar de fase y
+ * aprobar la prueba no se hace aquí: lo confirma el usuario. Solo se escribe cuando hay
+ * un resultado nuevo, así que llamarla de más no cuesta nada: sin pruebas en curso no
  * hace ninguna consulta de operaciones.
  *
  * Se llama después de registrar, cerrar o editar una operación y al abrir el dashboard.
@@ -33,18 +33,15 @@ export async function sincronizarPruebasFondeo(): Promise<void> {
     ]);
 
     for (const cuenta of enCurso) {
+      // Aprobar no es automático: al llegar al objetivo de la última fase el usuario lo confirma
+      // (confirmarFase). Aquí solo se da por perdida la prueba que superó un límite.
       const evaluacion = evaluarPrueba(cuenta, operaciones, zona);
-      if (!evaluacion || evaluacion.estado === "en_curso") continue;
-
-      const cambios =
-        evaluacion.estado === "aprobada"
-          ? { tipo: "fondeada", prueba_estado: "aprobada", prueba_resuelta_en: evaluacion.resueltaEn }
-          : { prueba_estado: "fallida", prueba_resuelta_en: evaluacion.resueltaEn };
+      if (!evaluacion || evaluacion.estado !== "fallida") continue;
 
       // El filtro por estado evita pisar una resolución que otra petición ya guardó.
       await supabase
         .from("trading_accounts")
-        .update(cambios)
+        .update({ prueba_estado: "fallida", prueba_resuelta_en: evaluacion.resueltaEn })
         .eq("id", cuenta.id)
         .eq("prueba_estado", "en_curso");
     }

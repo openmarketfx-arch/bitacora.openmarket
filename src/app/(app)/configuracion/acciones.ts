@@ -163,6 +163,7 @@ function columnasDeCuenta(d: DatosCuenta, previa?: CuentaPrevia) {
       prueba_limite_total: null,
       prueba_estado: null,
       prueba_resuelta_en: null,
+      prueba_fases_confirmadas: [],
     };
   }
 
@@ -186,6 +187,8 @@ function columnasDeCuenta(d: DatosCuenta, previa?: CuentaPrevia) {
     prueba_limite_total: d.prueba_limite_total,
     prueba_estado: eraPrueba ? (previa?.prueba_estado ?? "en_curso") : "en_curso",
     prueba_resuelta_en: eraPrueba ? previa?.prueba_resuelta_en ?? null : null,
+    // Una prueba que ya existía conserva las fases confirmadas; una nueva parte sin ninguna.
+    ...(eraPrueba ? {} : { prueba_fases_confirmadas: [] }),
   };
 }
 

@@ -9,8 +9,10 @@ import { claveDia, claveHoy } from "@/lib/zona";
  *  - Todo se mide sobre el CAPITAL INICIAL de la cuenta: un objetivo del 8 % de una
  *    cuenta de 10.000 son 800 de ganancia; un límite diario del 5 % son 500 de pérdida.
  *  - Cada fase es una vuelta a empezar: su ganancia y su pérdida se cuentan desde que
- *    arranca esa fase. Al llegar al objetivo la fase queda superada y pasa a la siguiente.
- *  - Aprobar la última fase aprueba la prueba (la cuenta pasa a "fondeada").
+ *    arranca esa fase. Al llegar al objetivo la fase NO avanza sola: aún pueden faltar
+ *    operaciones por registrar, y si son pérdidas el objetivo deja de estar cumplido. Es el
+ *    usuario quien confirma el paso a la siguiente fase (prueba_fases_confirmadas).
+ *  - Confirmar la última fase aprueba la prueba (la cuenta pasa a "fondeada").
  *  - La prueba se pierde en el momento en que una operación cerrada deja la pérdida del
  *    día o la pérdida total de la fase por ENCIMA de su límite (no basta con igualarlo).
  *  - Solo cuentan operaciones cerradas, con su resultado neto (comisión y swap incluidos).
@@ -47,6 +49,12 @@ export interface EvaluacionPrueba {
   motivoFallo: "diaria" | "total" | null;
   /** Cuándo se aprobó o se perdió (ISO), si ya se resolvió. */
   resueltaEn: string | null;
+  /** La fase actual ya alcanza su objetivo y espera a que el usuario confirme el paso. */
+  objetivoAlcanzado: boolean;
+  /** La fase actual es la última: confirmarla aprueba la prueba. */
+  esUltimaFase: boolean;
+  /** Cierre de la operación cerrada más reciente de la cuenta (ISO): el corte al confirmar. */
+  ultimoCierreEn: string | null;
 }
 
 /** Seguimiento de una cuenta ya fondeada: solo sus límites de pérdida, desde que se fondeó. */
@@ -113,6 +121,13 @@ export function evaluarPrueba(
     superadaEn: null,
   }));
 
+  // Los cierres de fase que el usuario confirmó, en orden. Una fase solo avanza con ellos.
+  const confirmadas = (cuenta.prueba_fases_confirmadas ?? [])
+    .map((t) => new Date(t).getTime())
+    .filter((t) => Number.isFinite(t))
+    .sort((a, b) => a - b)
+    .slice(0, objetivos.length);
+
   let indice = 0;
   let acumFase = 0;
   const acumDia = new Map<string, number>();
@@ -120,7 +135,27 @@ export function evaluarPrueba(
   let motivoFallo: "diaria" | "total" | null = null;
   let resueltaEn: string | null = null;
 
-  for (const c of cierresDe(cuenta, operaciones, zona)) {
+  /** Da por superada la fase `indice`, confirmada en el instante `cierre`, y pasa a la siguiente. */
+  const superarFase = (cierre: number) => {
+    fases[indice] = {
+      ...fases[indice],
+      estado: "superada",
+      progresoPct: objetivos[indice],
+      superadaEn: new Date(cierre).toISOString(),
+    };
+    indice += 1;
+    acumFase = 0;
+    if (indice < objetivos.length) fases[indice] = { ...fases[indice], estado: "actual" };
+  };
+
+  const cierres = cierresDe(cuenta, operaciones, zona);
+  for (const c of cierres) {
+    // Lo posterior al cierre confirmado de la fase pertenece a la siguiente.
+    const instante = new Date(c.salida).getTime();
+    while (indice < confirmadas.length && instante > confirmadas[indice]) superarFase(confirmadas[indice]);
+    // Confirmada la última fase la prueba está aprobada: lo posterior ya no la evalúa.
+    if (indice >= objetivos.length) break;
+
     acumFase = centavos(acumFase + c.neto);
     acumDia.set(c.dia, centavos((acumDia.get(c.dia) ?? 0) + c.neto));
 
@@ -137,30 +172,15 @@ export function evaluarPrueba(
       resueltaEn = c.salida;
       break;
     }
-
-    if (acumFase >= (capital * objetivos[indice]) / 100) {
-      fases[indice] = {
-        ...fases[indice],
-        estado: "superada",
-        progresoPct: objetivos[indice],
-        superadaEn: c.salida,
-      };
-      indice += 1;
-      acumFase = 0;
-
-      if (indice >= objetivos.length) {
-        estado = "aprobada";
-        resueltaEn = c.salida;
-        break;
-      }
-      fases[indice] = { ...fases[indice], estado: "actual" };
-    }
   }
 
-  const aprobada = estado === "aprobada";
-  const faseActual = aprobada ? objetivos.length : indice + 1;
-  if (!aprobada) {
-    fases[indice] = { ...fases[indice], progresoPct: (acumFase / capital) * 100 };
+  // Fases confirmadas sin operaciones posteriores: también quedan superadas.
+  if (estado === "en_curso") {
+    while (indice < confirmadas.length) superarFase(confirmadas[indice]);
+    if (indice >= objetivos.length) {
+      estado = "aprobada";
+      resueltaEn = new Date(confirmadas[objetivos.length - 1]).toISOString();
+    }
   }
 
   // Un resultado ya guardado en la cuenta manda sobre lo derivado: una prueba perdida o
@@ -168,6 +188,25 @@ export function evaluarPrueba(
   const guardado = cuenta.prueba_estado;
   const estadoFinal: EstadoPrueba =
     guardado === "aprobada" || guardado === "fallida" ? guardado : estado;
+
+  // Una cuenta aprobada antes de que las fases se confirmaran a mano no tiene confirmaciones:
+  // se muestra con todas sus fases superadas.
+  if (estadoFinal === "aprobada" && estado !== "aprobada") {
+    for (let i = 0; i < objetivos.length; i++) {
+      fases[i] = { ...fases[i], estado: "superada", progresoPct: objetivos[i] };
+    }
+    indice = objetivos.length;
+    estado = "aprobada";
+    resueltaEn = cuenta.prueba_resuelta_en ?? null;
+  }
+
+  const aprobada = estado === "aprobada";
+  const faseActual = aprobada ? objetivos.length : indice + 1;
+  if (!aprobada) {
+    fases[indice] = { ...fases[indice], progresoPct: (acumFase / capital) * 100 };
+  }
+  const objetivoAlcanzado =
+    estado === "en_curso" && estadoFinal === "en_curso" && acumFase >= (capital * objetivos[indice]) / 100;
 
   const hoy = claveHoy(zona);
   // En una prueba perdida las barras muestran lo que decidió el resultado, no el día de hoy.
@@ -189,6 +228,9 @@ export function evaluarPrueba(
     limiteTotalPct,
     motivoFallo,
     resueltaEn: estado === "en_curso" ? (cuenta.prueba_resuelta_en ?? null) : resueltaEn,
+    objetivoAlcanzado,
+    esUltimaFase: !aprobada && indice === objetivos.length - 1,
+    ultimoCierreEn: cierres.length > 0 ? cierres[cierres.length - 1].salida : null,
   };
 }
 

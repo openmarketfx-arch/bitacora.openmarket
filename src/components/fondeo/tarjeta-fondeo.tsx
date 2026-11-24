@@ -1,4 +1,5 @@
 import { Check, Flag, ShieldAlert, Trophy } from "lucide-react";
+import { BotonContinuarFase } from "@/components/fondeo/boton-continuar-fase";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDinero, formatFecha } from "@/lib/format";
@@ -105,6 +106,23 @@ export function TarjetaFondeo({ cuenta, evaluacion, seguimiento, zona }: Props) 
               {evaluacion.totalFases === 1 ? "la fase" : `las ${evaluacion.totalFases} fases`}: la
               cuenta pasó a ser fondeada.
             </p>
+          </div>
+        )}
+
+        {evaluacion.objetivoAlcanzado && !fondeada && !perdida && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-positive/40 bg-positive/10 px-4 py-3">
+            <p className="min-w-0 flex-1 text-sm text-foreground/90">
+              <span className="font-medium text-positive">
+                Llegaste al objetivo de la fase {evaluacion.faseActual}.
+              </span>{" "}
+              Antes de continuar, revisa que no te falte ninguna operación por registrar: si es
+              una pérdida, el objetivo podría dejar de cumplirse.
+            </p>
+            <BotonContinuarFase
+              cuentaId={cuenta.id}
+              fase={evaluacion.faseActual}
+              esUltima={evaluacion.esUltimaFase}
+            />
           </div>
         )}
 

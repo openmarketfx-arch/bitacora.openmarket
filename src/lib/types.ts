@@ -295,6 +295,8 @@ export interface TradingAccount {
   prueba_limite_total: number | null;
   prueba_estado: EstadoPrueba | null;
   prueba_resuelta_en: string | null;
+  /** Cierre de cada fase que el usuario confirmó, en orden. Una fase no avanza sola. */
+  prueba_fases_confirmadas: string[];
   created_at: string;
   updated_at: string;
 }
