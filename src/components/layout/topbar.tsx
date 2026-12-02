@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BookOpen,
   CalendarDays,
   ChartCandlestick,
   LayoutDashboard,
@@ -19,6 +20,7 @@ const NAV_MOVIL = [
   { href: "/operaciones", etiqueta: "Ops", icono: ChartCandlestick },
   { href: "/calendario", etiqueta: "Calendario", icono: CalendarDays },
   { href: "/analitica", etiqueta: "Analítica", icono: LineChart },
+  { href: "/libro", etiqueta: "Libro", icono: BookOpen },
   { href: "/mercados", etiqueta: "Mercados", icono: TrendingUp },
   { href: "/configuracion", etiqueta: "Ajustes", icono: Settings },
 ];
